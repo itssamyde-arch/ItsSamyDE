@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ItsSamyDE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Gespeicherte Daten werden hier automatisch eingetragen -->
+<script id="sd">/* SD_S */
+const SAVEDATA = null;
+/* SD_E */</script>
+
+<div class="bg" id="bg"></div>
+<div class="container" id="main"></div>
+
+<button class="admin-dot" onclick="adminOpen()"></button>
+
+<!-- LOGIN -->
+<div id="adv" class="admin-overlay" style="display:none">
+  <div class="admin-login">
+    <p>Admin</p>
+    <input type="password" id="adpw" placeholder="Passwort" onkeydown="if(event.key==='Enter')adminCheck()">
+    <button onclick="adminCheck()">Login</button>
+    <span id="ader" style="display:none">Falsches Passwort</span>
+    <button class="ap-cancel" onclick="g('adv').style.display='none'">Abbrechen</button>
+  </div>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="adp" class="admin-panel" style="display:none">
+  <div class="ap-header">
+    <strong>Admin Panel</strong>
+    <button onclick="adminClose()">✕</button>
+  </div>
+  <div class="ap-tabs" id="ap-tabs"></div>
+  <div class="ap-body" id="ap-body"></div>
+</div>
+
+<!-- GESPEICHERT TOAST -->
+<div id="toast" class="toast">✓ Gespeichert</div>
+
+<script>
+let PW = SAVEDATA?.pw || '122337';
+const SK='sammy_data';
+const g = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const DEFAULTS = {
+  bg:'', avatar:'',
+  hero:{ name:'ItsSamyDE.', sub:'Minecraft Content Creator', desc:'YouTuber · TikToker' },
+  widgets:{ info:true, channels:true, content:true, youtube:true, links:true },
+  order:['info','channels','content','youtube','links'],
+  info:[
+    {icon:'🎮', text:'Minecraft Content Creator aus Deutschland'},
+    {icon:'📅', text:'Aktiv seit 2024'},
+    {icon:'🌐', text:'Sprache: Deutsch'},
+    {icon:'🎬', text:'Inhalte: Gameplay, Highlights & mehr'}
+  ],
+  channels:[
+    {name:'TikTok', handle:'@itssamyde', url:'https://www.tiktok.com/@itssamyde', icon:'Bilder/tiktok.png'},
+    {name:'YouTube', handle:'@Samy-offiziell', url:'https://www.youtube.com/@Samy-offiziell', icon:'Bilder/youtube.png'}
+  ],
+  cards:[
+    {title:'Minecraft', sub:'Gameplay'},{title:'Gaming', sub:'All Games'},
+    {title:'Deutsch', sub:'Content'},{title:'Highlights', sub:'Best Moments'}
+  ],
+  videos:[],
+  links:[]
+};
+
+let data = SAVEDATA ? structuredClone(SAVEDATA) : structuredClone(DEFAULTS);
+function loadData() {
+  if (SAVEDATA) { if(SAVEDATA.pw) PW=SAVEDATA.pw; return; }
+  try {
+    const s=localStorage.getItem(SK);
+    if(s){
+      const d=JSON.parse(s);
+      data={...DEFAULTS,...d};
+      if(d.pw) PW=d.pw;
+      // neue Sektionen zur gespeicherten Reihenfolge hinzufügen
+      DEFAULTS.order.forEach(k=>{ if(!data.order.includes(k)) data.order.push(k); });
+      // neue Widget-Keys aktivieren
+      Object.keys(DEFAULTS.widgets).forEach(k=>{ if(!(k in data.widgets)) data.widgets[k]=true; });
+    }
+  } catch(e){}
+}
+
+function saveData() {
+  try { localStorage.setItem(SK,JSON.stringify(data)); } catch(e){}
+}
+
+async function getUpdatedHTML() {
+  let content = await fetch(location.href, {cache:'no-store'}).then(r=>r.text());
+  const block = `/* SD_S */\nconst SAVEDATA = ${JSON.stringify(data)};\n/* SD_E */`;
+  return content.replace(/\/\* SD_S \*\/[\s\S]*?\/\* SD_E \*\//, block);
+}
+
+async function saveToServer() {
+  try {
+    const content = await getUpdatedHTML();
+    const resp = await fetch('save.php', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({content, token: PW})
+    });
+    const result = await resp.json();
+    if (result.success) { showToast('✓ Auf Server gespeichert'); return true; }
+    showToast('✗ ' + result.error); return false;
+  } catch(e) { return false; }
+}
+
+async function downloadHTML() {
+  try {
+    const content = await getUpdatedHTML();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content],{type:'text/html'}));
+    a.download = 'index.html'; a.click();
+    showToast('✓ Heruntergeladen');
+  } catch(e){ alert('Fehler: '+e.message); }
+}
+
+function showToast(msg='✓ Gespeichert') {
+  const t=g('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// ── SEITE RENDERN ──
+function renderPage() {
+  g('bg').style.backgroundImage = data.bg ? `url("${data.bg}")` : 'url("Bilder/MCHintergrund.jpg")';
+  let h = `<div class="hero">
+    <img src="${esc(data.avatar||'Bilder/avatar.png')}" alt="Avatar">
+    <h1>${esc(data.hero.name)}</h1>
+    <h2>${esc(data.hero.sub)}</h2>
+    <p>${esc(data.hero.desc)}</p>
+  </div>`;
+
+  const order = data.order||['info','channels','content','youtube'];
+  order.forEach(key => {
+    if(key==='info' && data.widgets.info && data.info.length) {
+      h+=`<div class="section">Info</div><div class="info-card">`;
+      data.info.forEach(r=>{ h+=`<div class="info-row"><span class="info-icon">${r.icon}</span><span>${esc(r.text)}</span></div>`; });
+      h+=`</div>`;
+    }
+    if(key==='channels' && data.widgets.channels && data.channels.length) {
+      h+=`<div class="section">Kanäle</div><div class="channel-list">`;
+      data.channels.forEach(c=>{ h+=`
+        <a class="channel" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">
+          <div class="icon">${c.icon?`<img src="${esc(c.icon)}" alt="${esc(c.name)}">`:'📱'}</div>
+          <div class="info"><div class="title">${esc(c.name)}</div><div class="desc">${esc(c.handle)}</div></div>
+          <div class="arrow">›</div>
+        </a>`; });
+      h+=`</div>`;
+    }
+    if(key==='content' && data.widgets.content && data.cards.length) {
+      h+=`<div class="section">Content</div><div class="grid">`;
+      data.cards.forEach(c=>{ h+=`<div class="card"><strong>${esc(c.title)}</strong><div class="mini">${esc(c.sub)}</div></div>`; });
+      h+=`</div>`;
+    }
+    if(key==='youtube' && data.widgets.youtube && data.videos.length) {
+      h+=`<div class="section">YouTube</div><div class="video-grid">`;
+      data.videos.forEach((v,i)=>{ if(!v) return; h+=`<iframe src="https://www.youtube.com/embed/${esc(v)}" title="Video ${i+1}" allowfullscreen></iframe>`; });
+      h+=`</div>`;
+    }
+    if(key==='links' && data.widgets.links && data.links.length) {
+      h+=`<div class="section">Links</div><div class="link-grid">`;
+      data.links.forEach(l=>{ h+=`
+        <a class="link-card" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+          ${l.img?`<img src="${esc(l.img)}" alt="${esc(l.label)}">`:'<div class="link-img-placeholder">🖼️</div>'}
+          <div class="link-label">${esc(l.label)}</div>
+        </a>`; });
+      h+=`</div>`;
+    }
+  });
+
+  g('main').innerHTML = h;
+}
+
+// ── DRAG & DROP ──
+let dragIdx=null, dragKey=null;
+
+function dStart(e,key,i){
+  dragIdx=i; dragKey=key;
+  e.dataTransfer.effectAllowed='move';
+  e.currentTarget.classList.add('dragging');
+}
+function dOver(e){ e.preventDefault(); e.dataTransfer.dropEffect='move'; }
+function dDrop(e,key,i){
+  e.preventDefault();
+  if(dragIdx===null||dragIdx===i||dragKey!==key) return;
+  const arr = key==='order' ? data.order : data[key];
+  const [item]=arr.splice(dragIdx,1);
+  arr.splice(i,0,item);
+  if(key==='order') data.order=arr;
+  dragIdx=null; dragKey=null;
+  renderTab(tab);
+}
+function dEnd(e){ e.currentTarget.classList.remove('dragging'); }
+
+// ── ADMIN ──
+const TABS=['Seite','Hero','Widgets','Info','Kanäle','Cards','Videos','Links'];
+let tab=0;
+
+function adminOpen(){ g('adv').style.display='flex'; g('ader').style.display='none'; g('adpw').value=''; setTimeout(()=>g('adpw').focus(),50); }
+function adminClose(){ saveAll(); saveToServer(); g('adp').style.display='none'; }
+function adminCheck(){
+  if(g('adpw').value===PW){ g('adv').style.display='none'; openPanel(); }
+  else { g('ader').style.display='block'; }
+}
+function openPanel(){ renderTabs(); renderTab(tab); g('adp').style.display='flex'; }
+function renderTabs(){ g('ap-tabs').innerHTML=TABS.map((t,i)=>`<button class="ap-tab${i===tab?' active':''}" onclick="switchTab(${i})">${t}</button>`).join(''); }
+function switchTab(i){ tab=i; renderTabs(); renderTab(i); }
+function renderTab(i){ const fns=[tabSeite,tabHero,tabWidgets,tabInfo,tabChannels,tabCards,tabVideos,tabLinks]; g('ap-body').innerHTML=fns[i](); }
+
+function tabSeite(){ return `
+  <p class="ap-sec">Hintergrund</p>
+  <label>Bild hochladen<input type="file" accept="image/*" onchange="uploadImg(this,'bg')"></label>
+  <label>oder URL<input id="bg-url" value="${esc(data.bg.startsWith('data:')?'':data.bg)}" placeholder="https://..."></label>
+  <button class="ap-btn" onclick="applyBgUrl()">Setzen</button>
+  ${data.bg?`<button class="ap-btn ap-del" onclick="resetImg('bg')">Hintergrund zurücksetzen</button>`:''}
+  <p class="ap-sec">Avatar</p>
+  <label>📁 Bild hochladen<input type="file" accept="image/*" onchange="uploadImg(this,'avatar')"></label>
+  <label>🔗 oder URL einfügen<input value="${esc(data.avatar&&!data.avatar.startsWith('data:')?data.avatar:'')}" placeholder="https://..." onchange="setFieldImg('avatar',this.value)" onpaste="setTimeout(()=>setFieldImg('avatar',this.value),0)"></label>
+  ${data.avatar?`<button class="ap-btn ap-del" onclick="resetImg('avatar')">Avatar zurücksetzen</button>`:''}
+  <p class="ap-sec">Seitentitel</p>
+  <label>Titel<input id="pg-title" value="${esc(document.title)}"></label>
+  <button class="ap-btn" onclick="document.title=g('pg-title').value;saveAll()">Speichern</button>
+  <p class="ap-sec">Passwort ändern</p>
+  <label>Neues Passwort<input type="password" id="new-pw" placeholder="Neues Passwort"></label>
+  <label>Bestätigen<input type="password" id="confirm-pw" placeholder="Wiederholen"></label>
+  <button class="ap-btn" onclick="changePW()">Passwort ändern</button>
+  <span id="pw-msg" style="font-size:12px;margin-top:2px"></span>
+  <p class="ap-sec">Auf Server speichern</p>
+  <button class="ap-save" onclick="saveToServer()">☁️ Jetzt auf Server speichern</button>
+  <p style="font-size:11px;color:#4cc9ff;margin-top:4px">Wird auch automatisch gespeichert wenn du das Panel schließt.</p>
+  <p class="ap-sec" style="margin-top:14px">Fallback</p>
+  <button class="ap-btn" onclick="downloadHTML()">💾 Als Datei herunterladen</button>
+  <p style="font-size:11px;color:#555;margin-top:4px">Falls der Server kein PHP unterstützt: Datei herunterladen und per CyberDuck hochladen.</p>`; }
+
+function tabHero(){ return `
+  <p class="ap-sec">Hero</p>
+  <label>Name<input id="h-n" value="${esc(data.hero.name)}"></label>
+  <label>Untertitel<input id="h-s" value="${esc(data.hero.sub)}"></label>
+  <label>Beschreibung<input id="h-d" value="${esc(data.hero.desc)}"></label>
+  <button class="ap-save" onclick="data.hero={name:g('h-n').value,sub:g('h-s').value,desc:g('h-d').value};saveAll()">Speichern</button>`; }
+
+function tabWidgets(){
+  const labels={info:'Info',channels:'Kanäle',content:'Content',youtube:'YouTube',links:'Links'};
+  const order=data.order||['info','channels','content','youtube'];
+  return `<p class="ap-sec">Reihenfolge &amp; Sichtbarkeit — ziehen zum Sortieren</p>
+  ${order.map((k,i)=>`
+  <div class="ap-widget-row" draggable="true"
+    ondragstart="dStart(event,'order',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'order',${i})"
+    ondragend="dEnd(event)">
+    <span class="drag-handle">⠿</span>
+    <span>${labels[k]}</span>
+    <input type="checkbox" ${data.widgets[k]?'checked':''} onchange="data.widgets['${k}']=this.checked;saveAll();renderTab(2)">
+  </div>`).join('')}`; }
+
+function tabInfo(){ return `
+  <p class="ap-sec">Info-Zeilen — ziehen zum Sortieren</p>
+  ${data.info.map((r,i)=>`
+  <div class="ap-item" draggable="true"
+    ondragstart="dStart(event,'info',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'info',${i})"
+    ondragend="dEnd(event)">
+    <span class="drag-handle">⠿</span>
+    <input value="${esc(r.icon)}" style="width:44px;text-align:center" onchange="data.info[${i}].icon=this.value">
+    <input value="${esc(r.text)}" style="flex:1" onchange="data.info[${i}].text=this.value">
+    <button class="ap-x" onclick="data.info.splice(${i},1);renderTab(3)">✕</button>
+  </div>`).join('')}
+  <button class="ap-btn" onclick="data.info.push({icon:'⭐',text:'Neue Zeile'});renderTab(3)">+ Zeile</button>
+  <button class="ap-save" onclick="saveAll()">Speichern</button>`; }
+
+function tabChannels(){ return `
+  <p class="ap-sec">Kanäle — ziehen zum Sortieren</p>
+  ${data.channels.map((c,i)=>`
+  <div class="ap-card" draggable="true"
+    ondragstart="dStart(event,'channels',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'channels',${i})"
+    ondragend="dEnd(event)">
+    <div class="ap-card-head">
+      <span class="drag-handle">⠿</span>
+      <span>Kanal ${i+1}</span>
+      <button class="ap-x" onclick="data.channels.splice(${i},1);renderTab(4)">✕</button>
+    </div>
+    <input value="${esc(c.name)}" placeholder="Name" onchange="data.channels[${i}].name=this.value">
+    <input value="${esc(c.handle)}" placeholder="@handle" onchange="data.channels[${i}].handle=this.value">
+    <input value="${esc(c.url)}" placeholder="Link URL" onchange="data.channels[${i}].url=this.value">
+    <div style="display:flex;gap:6px;align-items:center">
+      <input id="ci${i}" value="${esc(c.icon)}" placeholder="Icon URL/Pfad" style="flex:1" onchange="data.channels[${i}].icon=this.value">
+      <label style="flex-direction:row;margin:0"><input type="file" accept="image/*" style="display:none" onchange="uploadIcon(this,${i})"><span class="ap-upload-btn" onclick="this.previousElementSibling.click()">📁</span></label>
+    </div>
+  </div>`).join('')}
+  <button class="ap-btn" onclick="data.channels.push({name:'Neu',handle:'@handle',url:'#',icon:''});renderTab(4)">+ Kanal</button>
+  <button class="ap-save" onclick="saveAll()">Speichern</button>`; }
+
+function tabCards(){ return `
+  <p class="ap-sec">Content Cards — ziehen zum Sortieren</p>
+  ${data.cards.map((c,i)=>`
+  <div class="ap-item" draggable="true"
+    ondragstart="dStart(event,'cards',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'cards',${i})"
+    ondragend="dEnd(event)">
+    <span class="drag-handle">⠿</span>
+    <input value="${esc(c.title)}" placeholder="Titel" style="flex:1" onchange="data.cards[${i}].title=this.value">
+    <input value="${esc(c.sub)}" placeholder="Sub" style="width:90px" onchange="data.cards[${i}].sub=this.value">
+    <button class="ap-x" onclick="data.cards.splice(${i},1);renderTab(5)">✕</button>
+  </div>`).join('')}
+  <button class="ap-btn" onclick="data.cards.push({title:'Neu',sub:'Sub'});renderTab(5)">+ Card</button>
+  <button class="ap-save" onclick="saveAll()">Speichern</button>`; }
+
+function tabVideos(){ return `
+  <p class="ap-sec">YouTube Videos — ziehen zum Sortieren</p>
+  ${data.videos.map((v,i)=>`
+  <div class="ap-item" draggable="true"
+    ondragstart="dStart(event,'videos',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'videos',${i})"
+    ondragend="dEnd(event)">
+    <span class="drag-handle">⠿</span>
+    <input value="${esc(v)}" placeholder="Video-ID oder URL" style="flex:1" onchange="data.videos[${i}]=parseVid(this.value)">
+    <button class="ap-x" onclick="data.videos.splice(${i},1);renderTab(6)">✕</button>
+  </div>
+  ${v?`<img src="https://img.youtube.com/vi/${esc(v)}/mqdefault.jpg" style="width:100%;border-radius:8px;margin-bottom:4px" onerror="this.style.display='none'">`:''}
+  `).join('')}
+  <button class="ap-btn" onclick="data.videos.push('');renderTab(6)">+ Video</button>
+  <button class="ap-save" onclick="saveAll()">Speichern</button>`; }
+
+function tabLinks(){ return `
+  <p class="ap-sec">Links mit Bild — ziehen zum Sortieren</p>
+  ${(data.links||[]).map((l,i)=>`
+  <div class="ap-card" draggable="true"
+    ondragstart="dStart(event,'links',${i})"
+    ondragover="dOver(event)"
+    ondrop="dDrop(event,'links',${i})"
+    ondragend="dEnd(event)">
+    <div class="ap-card-head">
+      <span class="drag-handle">⠿</span>
+      <span>Link ${i+1}</span>
+      <button class="ap-x" onclick="data.links.splice(${i},1);renderTab(7)">✕</button>
+    </div>
+    ${l.img?`<img src="${esc(l.img)}" style="width:100%;border-radius:8px;aspect-ratio:16/9;object-fit:cover;margin-bottom:4px" onerror="this.style.display='none'">`:''}
+    <label>📁 Bild hochladen<input type="file" accept="image/*" onchange="uploadLinkImg(this,${i})"></label>
+    <label>🔗 oder Bild-URL einfügen
+      <input value="${esc(l.img&&!l.img.startsWith('data:')?l.img:'')}" placeholder="https://beispiel.com/bild.jpg"
+        onchange="setLinkImg(${i},this.value)"
+        onpaste="setTimeout(()=>setLinkImg(${i},this.value),0)">
+    </label>
+    <label>Button-Text<input value="${esc(l.label)}" placeholder="z.B. Mein Shop" onchange="data.links[${i}].label=this.value"></label>
+    <label>Link URL<input value="${esc(l.url)}" placeholder="https://..." onchange="data.links[${i}].url=this.value"></label>
+  </div>`).join('')}
+  <button class="ap-btn" onclick="data.links.push({img:'',label:'Neuer Link',url:'#'});renderTab(7)">+ Link hinzufügen</button>
+  <button class="ap-save" onclick="saveAll()">Speichern</button>`; }
+
+// ── HELPERS ──
+function saveAll(){ saveData(); renderPage(); }
+
+function applyBgUrl(){
+  const url=g('bg-url').value.trim();
+  if(url){ data.bg=url; saveAll(); renderTab(0); }
+}
+
+function uploadImg(input,key){
+  const file=input.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{ data[key]=e.target.result; saveAll(); renderTab(0); };
+  reader.readAsDataURL(file);
+}
+
+function resetImg(key){ data[key]=''; saveAll(); renderTab(0); }
+
+function setFieldImg(key, url){
+  url=url.trim(); if(!url) return;
+  data[key]=url; saveAll(); renderTab(0);
+}
+
+function changePW(){
+  const np=g('new-pw').value, cp=g('confirm-pw').value, msg=g('pw-msg');
+  if(!np){ msg.style.color='#f55'; msg.textContent='Bitte Passwort eingeben'; return; }
+  if(np!==cp){ msg.style.color='#f55'; msg.textContent='Passwörter stimmen nicht überein'; return; }
+  PW=np; data.pw=np; saveAll();
+  g('new-pw').value=''; g('confirm-pw').value='';
+  msg.style.color='#4cc9ff'; msg.textContent='✓ Passwort geändert';
+}
+
+function setLinkImg(i, url){
+  url=url.trim(); if(!url) return;
+  data.links[i].img=url; saveAll(); renderTab(7);
+}
+
+function uploadLinkImg(input,i){
+  const file=input.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{ data.links[i].img=e.target.result; saveAll(); renderTab(7); };
+  reader.readAsDataURL(file);
+}
+
+function uploadIcon(input,i){
+  const file=input.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{ data.channels[i].icon=e.target.result; const inp=g(`ci${i}`); if(inp) inp.value='[Bild]'; };
+  reader.readAsDataURL(file);
+}
+
+function parseVid(input){
+  const m=input.match(/(?:v=|embed\/|youtu\.be\/)([^&?/]+)/);
+  return m?m[1]:input.trim();
+}
+
+function moveWidget(i,dir){
+  const a=data.order||['info','channels','content','youtube'];
+  const j=i+dir; if(j<0||j>=a.length) return;
+  [a[i],a[j]]=[a[j],a[i]]; data.order=a;
+  saveAll(); renderTab(2);
+}
+
+loadData();
+renderPage();
+</script>
+</body>
+</html>
